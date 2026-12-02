@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,6 +63,7 @@ class TeamboardApiApplicationTests {
     }
 
     @Test
+    @WithMockUser
     void apiExceptionRenderedAsProblemDetailWithCode() throws Exception {
         mockMvc.perform(get("/test-support/not-found"))
                 .andExpect(status().isNotFound())
@@ -71,6 +73,7 @@ class TeamboardApiApplicationTests {
     }
 
     @Test
+    @WithMockUser
     void validationErrorIncludesFieldErrors() throws Exception {
         mockMvc.perform(post("/test-support/validate")
                         .contentType(MediaType.APPLICATION_JSON)
