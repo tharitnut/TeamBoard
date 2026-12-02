@@ -1,5 +1,6 @@
 package dev.teamboard.task;
 
+import dev.teamboard.audit.AuditService;
 import dev.teamboard.common.ApiException;
 import dev.teamboard.common.ErrorCode;
 import dev.teamboard.common.PageResponse;
@@ -12,6 +13,9 @@ import dev.teamboard.task.dto.TaskResponse;
 import dev.teamboard.user.User;
 import dev.teamboard.user.UserRepository;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -31,16 +35,19 @@ public class TaskService {
     private final ProjectRepository projectRepository;
     private final MembershipRepository membershipRepository;
     private final UserRepository userRepository;
+    private final AuditService auditService;
 
     public TaskService(
             TaskRepository taskRepository,
             ProjectRepository projectRepository,
             MembershipRepository membershipRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            AuditService auditService) {
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -87,7 +94,17 @@ public class TaskService {
                 assignee,
                 request.dueDate(),
                 actorId);
-        return TaskResponse.from(taskRepository.saveAndFlush(task));
+        Task saved = taskRepository.saveAndFlush(task);
+
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("title", AuditService.change(null, saved.getTitle()));
+        changes.put("status", AuditService.change(null, saved.getStatus().name()));
+        changes.put("priority", AuditService.change(null, saved.getPriority().name()));
+        if (assignee != null) {
+            changes.put("assigneeId", AuditService.change(null, assignee.getId().toString()));
+        }
+        auditService.record(orgId, actorId, "TASK", saved.getId(), "TASK_CREATED", changes);
+        return TaskResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -98,7 +115,7 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskResponse patchTask(UUID orgId, UUID taskId, PatchTaskRequest request) {
+    public TaskResponse patchTask(UUID orgId, UUID taskId, UUID actorId, PatchTaskRequest request) {
         Task task = taskRepository.findByIdAndOrgId(taskId, orgId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Task not found"));
         if (!task.getVersion().equals(request.version())) {
@@ -107,33 +124,58 @@ public class TaskService {
                     "Task version conflict; current version is " + task.getVersion());
         }
 
-        if (request.title() != null) {
+        Map<String, Object> changes = new LinkedHashMap<>();
+        if (request.title() != null && !Objects.equals(task.getTitle(), request.title())) {
+            changes.put("title", AuditService.change(task.getTitle(), request.title()));
             task.setTitle(request.title());
         }
-        if (request.description() != null) {
+        if (request.description() != null && !Objects.equals(task.getDescription(), request.description())) {
+            changes.put("description", AuditService.change(task.getDescription(), request.description()));
             task.setDescription(request.description());
         }
-        if (request.status() != null) {
+        if (request.status() != null && task.getStatus() != request.status()) {
+            changes.put("status", AuditService.change(task.getStatus().name(), request.status().name()));
             task.setStatus(request.status());
         }
-        if (request.priority() != null) {
+        if (request.priority() != null && task.getPriority() != request.priority()) {
+            changes.put("priority", AuditService.change(task.getPriority().name(), request.priority().name()));
             task.setPriority(request.priority());
         }
         if (request.assigneeId() != null) {
-            task.setAssignee(resolveAssignee(orgId, request.assigneeId()));
+            UUID prevAssignee = task.getAssignee() == null ? null : task.getAssignee().getId();
+            if (!Objects.equals(prevAssignee, request.assigneeId())) {
+                task.setAssignee(resolveAssignee(orgId, request.assigneeId()));
+                changes.put("assigneeId", AuditService.change(
+                        prevAssignee == null ? null : prevAssignee.toString(),
+                        request.assigneeId().toString()));
+            }
         }
-        if (request.dueDate() != null) {
+        if (request.dueDate() != null && !Objects.equals(task.getDueDate(), request.dueDate())) {
+            changes.put("dueDate", AuditService.change(
+                    task.getDueDate() == null ? null : task.getDueDate().toString(),
+                    request.dueDate().toString()));
             task.setDueDate(request.dueDate());
         }
 
-        return TaskResponse.from(taskRepository.saveAndFlush(task));
+        Task saved = taskRepository.saveAndFlush(task);
+        if (!changes.isEmpty()) {
+            auditService.record(orgId, actorId, "TASK", saved.getId(), "TASK_UPDATED", changes);
+        }
+        return TaskResponse.from(saved);
     }
 
     @Transactional
-    public void deleteTask(UUID orgId, UUID taskId) {
+    public void deleteTask(UUID orgId, UUID taskId, UUID actorId) {
         Task task = taskRepository.findByIdAndOrgId(taskId, orgId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Task not found"));
         task.softDelete();
+        auditService.record(
+                orgId,
+                actorId,
+                "TASK",
+                task.getId(),
+                "TASK_DELETED",
+                Map.of("deleted", AuditService.change(false, true)));
     }
 
     private User resolveAssignee(UUID orgId, UUID assigneeId) {

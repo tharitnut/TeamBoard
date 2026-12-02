@@ -1,5 +1,6 @@
 package dev.teamboard.org;
 
+import dev.teamboard.audit.AuditService;
 import dev.teamboard.common.ApiException;
 import dev.teamboard.common.ErrorCode;
 import dev.teamboard.org.dto.AddMemberRequest;
@@ -8,6 +9,7 @@ import dev.teamboard.org.dto.UpdateMemberRoleRequest;
 import dev.teamboard.user.User;
 import dev.teamboard.user.UserRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -19,14 +21,17 @@ public class MemberService {
     private final MembershipRepository membershipRepository;
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
+    private final AuditService auditService;
 
     public MemberService(
             MembershipRepository membershipRepository,
             OrganizationRepository organizationRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            AuditService auditService) {
         this.membershipRepository = membershipRepository;
         this.organizationRepository = organizationRepository;
         this.userRepository = userRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -55,12 +60,19 @@ public class MemberService {
         } catch (DataIntegrityViolationException ex) {
             throw new ApiException(ErrorCode.ALREADY_MEMBER, "User is already a member of this organization");
         }
+        auditService.record(
+                orgId,
+                actorId,
+                "MEMBERSHIP",
+                target.getId(),
+                "MEMBER_ADDED",
+                Map.of("role", AuditService.change(null, saved.getRole().name())));
         return new MemberResponse(
                 target.getId(), target.getEmail(), target.getDisplayName(), saved.getRole(), saved.getJoinedAt());
     }
 
     @Transactional
-    public MemberResponse updateRole(UUID orgId, UUID targetUserId, UpdateMemberRoleRequest request) {
+    public MemberResponse updateRole(UUID orgId, UUID actorId, UUID targetUserId, UpdateMemberRoleRequest request) {
         List<Membership> locked = membershipRepository.findAllByOrgIdForUpdate(orgId);
         Membership target = findMember(locked, targetUserId);
 
@@ -68,7 +80,17 @@ public class MemberService {
             throw new ApiException(ErrorCode.LAST_OWNER, "Organization must keep at least one OWNER");
         }
 
+        Role previousRole = target.getRole();
         target.changeRole(request.role());
+        if (previousRole != request.role()) {
+            auditService.record(
+                    orgId,
+                    actorId,
+                    "MEMBERSHIP",
+                    targetUserId,
+                    "MEMBER_ROLE_CHANGED",
+                    Map.of("role", AuditService.change(previousRole.name(), request.role().name())));
+        }
         User user = target.getUser();
         return new MemberResponse(
                 user.getId(), user.getEmail(), user.getDisplayName(), target.getRole(), target.getJoinedAt());
@@ -87,7 +109,15 @@ public class MemberService {
             throw new ApiException(ErrorCode.LAST_OWNER, "Organization must keep at least one OWNER");
         }
 
+        Role previousRole = target.getRole();
         membershipRepository.delete(target);
+        auditService.record(
+                orgId,
+                actorId,
+                "MEMBERSHIP",
+                targetUserId,
+                "MEMBER_REMOVED",
+                Map.of("role", AuditService.change(previousRole.name(), null)));
     }
 
     private static Membership findMember(List<Membership> memberships, UUID userId) {

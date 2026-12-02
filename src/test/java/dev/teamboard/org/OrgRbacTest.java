@@ -306,7 +306,7 @@ class OrgRbacTest {
                     ready.countDown();
                     start.await();
                     try {
-                        memberService.updateRole(org.getId(), targetId, new UpdateMemberRoleRequest(Role.ADMIN));
+                        memberService.updateRole(org.getId(), owner1.getId(), targetId, new UpdateMemberRoleRequest(Role.ADMIN));
                         return "OK";
                     } catch (ApiException ex) {
                         return ex.getErrorCode().name();

@@ -51,8 +51,9 @@ public class MemberController {
     public MemberResponse updateRole(
             @PathVariable UUID orgId,
             @PathVariable UUID userId,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody UpdateMemberRoleRequest request) {
-        return memberService.updateRole(orgId, userId, request);
+        return memberService.updateRole(orgId, UUID.fromString(jwt.getSubject()), userId, request);
     }
 
     @DeleteMapping("/{userId}")

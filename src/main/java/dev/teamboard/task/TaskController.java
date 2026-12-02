@@ -74,14 +74,18 @@ public class TaskController {
     public TaskResponse patchTask(
             @PathVariable UUID orgId,
             @PathVariable UUID taskId,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody PatchTaskRequest request) {
-        return taskService.patchTask(orgId, taskId, request);
+        return taskService.patchTask(orgId, taskId, UUID.fromString(jwt.getSubject()), request);
     }
 
     @DeleteMapping("/tasks/{taskId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@orgAccess.hasRole(#orgId, 'MEMBER')")
-    public void deleteTask(@PathVariable UUID orgId, @PathVariable UUID taskId) {
-        taskService.deleteTask(orgId, taskId);
+    public void deleteTask(
+            @PathVariable UUID orgId,
+            @PathVariable UUID taskId,
+            @AuthenticationPrincipal Jwt jwt) {
+        taskService.deleteTask(orgId, taskId, UUID.fromString(jwt.getSubject()));
     }
 }

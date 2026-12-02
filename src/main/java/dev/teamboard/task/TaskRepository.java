@@ -14,6 +14,8 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     @EntityGraph(attributePaths = {"project", "assignee"})
     Optional<Task> findByIdAndOrgId(UUID id, UUID orgId);
 
+    boolean existsByIdAndOrgId(UUID id, UUID orgId);
+
     @Override
     @EntityGraph(attributePaths = {"project", "assignee"})
     Page<Task> findAll(Specification<Task> spec, Pageable pageable);

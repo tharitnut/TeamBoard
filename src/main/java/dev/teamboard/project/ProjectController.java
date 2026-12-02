@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -34,8 +36,9 @@ public class ProjectController {
     @PreAuthorize("@orgAccess.hasRole(#orgId, 'ADMIN')")
     public ProjectResponse createProject(
             @PathVariable UUID orgId,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CreateProjectRequest request) {
-        return projectService.createProject(orgId, request);
+        return projectService.createProject(orgId, UUID.fromString(jwt.getSubject()), request);
     }
 
     @GetMapping
@@ -57,14 +60,18 @@ public class ProjectController {
     public ProjectResponse updateProject(
             @PathVariable UUID orgId,
             @PathVariable UUID projectId,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody UpdateProjectRequest request) {
-        return projectService.updateProject(orgId, projectId, request);
+        return projectService.updateProject(orgId, projectId, UUID.fromString(jwt.getSubject()), request);
     }
 
     @DeleteMapping("/{projectId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@orgAccess.hasRole(#orgId, 'ADMIN')")
-    public void archiveProject(@PathVariable UUID orgId, @PathVariable UUID projectId) {
-        projectService.archiveProject(orgId, projectId);
+    public void archiveProject(
+            @PathVariable UUID orgId,
+            @PathVariable UUID projectId,
+            @AuthenticationPrincipal Jwt jwt) {
+        projectService.archiveProject(orgId, projectId, UUID.fromString(jwt.getSubject()));
     }
 }
