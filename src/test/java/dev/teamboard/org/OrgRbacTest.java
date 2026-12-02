@@ -44,7 +44,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @ActiveProfiles("test")
 class OrgRbacTest {
 
-    private static final String SUFFIX = "@rbac.test";
+    private static final String SUFFIX = "-" + UUID.randomUUID().toString().substring(0, 8) + "@rbac.test";
 
     @Autowired
     private MockMvc mockMvc;
@@ -232,7 +232,7 @@ class OrgRbacTest {
         mockMvc.perform(post("/api/v1/orgs/{orgId}/members", org.getId())
                         .header("Authorization", "Bearer " + bobToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"nobody@rbac.test\",\"role\":\"MEMBER\"}"))
+                        .content("{\"email\":\"nobody" + SUFFIX + "\",\"role\":\"MEMBER\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
@@ -244,7 +244,7 @@ class OrgRbacTest {
         mockMvc.perform(post("/api/v1/orgs/{orgId}/members", org.getId())
                         .header("Authorization", "Bearer " + bobToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"nobody@rbac.test\",\"role\":\"MEMBER\"}"))
+                        .content("{\"email\":\"nobody" + SUFFIX + "\",\"role\":\"MEMBER\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
 

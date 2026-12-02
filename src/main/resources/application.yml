@@ -18,6 +18,11 @@ spring:
     serialization:
       write-dates-as-timestamps: false
     time-zone: UTC
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        max-page-size: 100
 
 server:
   port: ${PORT:8080}
@@ -44,6 +49,10 @@ spring:
     url: ${TEST_DATASOURCE_URL}
     username: ${TEST_DATASOURCE_USERNAME}
     password: ${TEST_DATASOURCE_PASSWORD}
+  jpa:
+    properties:
+      hibernate:
+        generate_statistics: true
 
 ---
 spring:

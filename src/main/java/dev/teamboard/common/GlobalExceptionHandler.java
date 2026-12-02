@@ -9,10 +9,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -51,9 +53,22 @@ public class GlobalExceptionHandler {
         return problem(ErrorCode.VALIDATION_ERROR, "Invalid sort property: " + ex.getPropertyName(), null);
     }
 
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return problem(
+                ErrorCode.VALIDATION_ERROR,
+                "Invalid parameter value",
+                List.of(Map.of("field", ex.getName(), "message", "Invalid value")));
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
         return problem(ErrorCode.FORBIDDEN, "You do not have permission to perform this action", null);
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
+        return problem(ErrorCode.VERSION_CONFLICT, "Resource was modified by another request", null);
     }
 
     @ExceptionHandler(Exception.class)
