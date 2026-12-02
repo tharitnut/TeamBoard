@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -48,6 +49,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PropertyReferenceException.class)
     public ProblemDetail handleBadSortProperty(PropertyReferenceException ex) {
         return problem(ErrorCode.VALIDATION_ERROR, "Invalid sort property: " + ex.getPropertyName(), null);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        return problem(ErrorCode.FORBIDDEN, "You do not have permission to perform this action", null);
     }
 
     @ExceptionHandler(Exception.class)
