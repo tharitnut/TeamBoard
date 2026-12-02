@@ -38,6 +38,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 class AuthControllerTest {
 
+    private static final String SUFFIX = "-" + UUID.randomUUID().toString().substring(0, 8) + "@teamboard.test";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -68,13 +70,14 @@ class AuthControllerTest {
     }
 
     private void cleanTestUsers() {
-        jdbcTemplate.update("DELETE FROM users WHERE email LIKE '%@teamboard.test'");
+        jdbcTemplate.update("DELETE FROM users WHERE email LIKE ?", "%" + SUFFIX);
     }
 
     @Test
     void registerSuccessNormalizesEmailHashesPasswordAndOmitsPasswordInResponse() throws Exception {
+        String expectedEmail = "alice" + SUFFIX;
         String body = objectMapper.writeValueAsString(Map.of(
-                "email", "  Alice@Teamboard.TEST  ",
+                "email", "  Alice" + SUFFIX.toUpperCase() + "  ",
                 "password", "StrongPass123!",
                 "displayName", "Alice"));
 
@@ -83,21 +86,21 @@ class AuthControllerTest {
                         .content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNotEmpty())
-                .andExpect(jsonPath("$.email").value("alice@teamboard.test"))
+                .andExpect(jsonPath("$.email").value(expectedEmail))
                 .andExpect(jsonPath("$.displayName").value("Alice"))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
-        User saved = userRepository.findByEmail("alice@teamboard.test").orElseThrow();
+        User saved = userRepository.findByEmail(expectedEmail).orElseThrow();
         assertThat(saved.getPasswordHash()).startsWith("$2");
     }
 
     @Test
     void registerDuplicateEmailReturns409EmailTaken() throws Exception {
-        registerUser("bob@teamboard.test", "StrongPass123!", "Bob");
+        registerUser("bob" + SUFFIX, "StrongPass123!", "Bob");
 
         String duplicate = objectMapper.writeValueAsString(Map.of(
-                "email", "BOB@Teamboard.Test",
+                "email", "BOB" + SUFFIX,
                 "password", "AnotherPass123!",
                 "displayName", "Bob 2"));
 
@@ -111,7 +114,7 @@ class AuthControllerTest {
     @Test
     void registerShortPasswordReturns400ValidationError() throws Exception {
         String body = objectMapper.writeValueAsString(Map.of(
-                "email", "short@teamboard.test",
+                "email", "short" + SUFFIX,
                 "password", "123456789",
                 "displayName", "Short"));
 
@@ -125,10 +128,11 @@ class AuthControllerTest {
 
     @Test
     void loginSuccessAndBadCredentialsReturnIdentical401Message() throws Exception {
-        registerUser("carol@teamboard.test", "StrongPass123!", "Carol");
+        String carolEmail = "carol" + SUFFIX;
+        registerUser(carolEmail, "StrongPass123!", "Carol");
 
         String validLogin = objectMapper.writeValueAsString(Map.of(
-                "email", "CAROL@teamboard.test",
+                "email", "CAROL" + SUFFIX,
                 "password", "StrongPass123!"));
 
         mockMvc.perform(post("/api/v1/auth/login")
@@ -142,7 +146,7 @@ class AuthControllerTest {
         MvcResult wrongPassword = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "carol@teamboard.test",
+                                "email", carolEmail,
                                 "password", "WrongPass123!"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
@@ -151,7 +155,7 @@ class AuthControllerTest {
         MvcResult unknownEmail = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "nobody@teamboard.test",
+                                "email", "nobody" + SUFFIX,
                                 "password", "WrongPass123!"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
@@ -164,14 +168,15 @@ class AuthControllerTest {
 
     @Test
     void meEndpointRequiresValidNonExpiredUntamperedJwt() throws Exception {
-        registerUser("dave@teamboard.test", "StrongPass123!", "Dave");
-        String token = loginAndGetToken("dave@teamboard.test", "StrongPass123!");
+        String daveEmail = "dave" + SUFFIX;
+        registerUser(daveEmail, "StrongPass123!", "Dave");
+        String token = loginAndGetToken(daveEmail, "StrongPass123!");
 
         // Valid token -> 200
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("dave@teamboard.test"))
+                .andExpect(jsonPath("$.email").value(daveEmail))
                 .andExpect(jsonPath("$.displayName").value("Dave"));
 
         // No token -> 401 ProblemDetail JSON

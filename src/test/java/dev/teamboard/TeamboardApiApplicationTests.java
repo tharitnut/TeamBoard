@@ -56,10 +56,15 @@ class TeamboardApiApplicationTests {
     }
 
     @Test
-    void actuatorHealthIsOk() throws Exception {
+    void actuatorHealthAndOpenApiDocsArePublic() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth").exists());
     }
 
     @Test
