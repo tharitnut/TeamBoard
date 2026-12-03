@@ -60,6 +60,12 @@ spring:
     activate:
       on-profile: prod
 server:
+  forward-headers-strategy: framework
   error:
     include-stacktrace: never
     include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

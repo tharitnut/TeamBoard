@@ -163,3 +163,23 @@ Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) runs `./mvnw verif
 - Rate limiting (`429 RATE_LIMITED`) and refresh tokens are not implemented yet.
 - `PATCH /tasks/{taskId}` treats `null` `assigneeId` as "no change", so unassigning a task is not supported in this version.
 - No full-text search index (`tsvector`); `q` uses escaped `LIKE` on `title` and `description`.
+
+---
+
+## Deploy (Render + Neon)
+
+1. **Neon Production Database:** Use a dedicated Neon branch/database (separate from `teamboard_test`) and use the **direct** (non-`-pooler`) JDBC URL (`jdbc:postgresql://<host>/<db>?sslmode=require`) so Flyway migrations work reliably at startup.
+2. **Render Web Service:** Create a new **Web Service** connected to this GitHub repository, set **Language / Runtime** to **Docker** (Render builds the multi-stage `Dockerfile` remotely), and set **Health Check Path** to `/actuator/health`.
+3. **Environment Variables on Render:**
+   - `SPRING_PROFILES_ACTIVE=prod`
+   - `SPRING_DATASOURCE_URL=jdbc:postgresql://<direct-host>/<db>?sslmode=require`
+   - `SPRING_DATASOURCE_USERNAME=<neon-user>`
+   - `SPRING_DATASOURCE_PASSWORD=<neon-password>`
+   - `JWT_SECRET=<random-secret-at-least-32-bytes>` (app refuses to start in `prod` if missing or shorter than 32 bytes)
+   - `JWT_TTL_MINUTES=60`
+   - `CORS_ORIGINS=https://your-frontend.example.com` (comma-separated, or leave empty if API-only)
+4. **Startup & Memory Sizing:**
+   - Flyway runs automatically on startup before Hibernate validates the schema (`ddl-auto=validate`).
+   - `Dockerfile` sets `JAVA_TOOL_OPTIONS="-Xmx350m -XX:+UseSerialGC"` to stay safely within a **512 MB** free/starter container (leaving ~160 MB for JVM metaspace, thread stacks, and OS overhead; `UseSerialGC` minimizes GC memory overhead).
+   - Free-tier Render instances sleep after inactivity and take ~30–60s to wake on the first request.
+5. **Rotating `JWT_SECRET`:** Update `JWT_SECRET` in Render's Environment tab and redeploy. **All previously issued JWTs become invalid immediately**, so users must log in again.
